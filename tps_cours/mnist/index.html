@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8">
+    <title>MNIST ONNX Web</title>
+    <style>
+      body { font-family: sans-serif; text-align: center; margin-top: 50px; }
+      /* On affiche le canvas en grand (280x280) pour dessiner facilement, 
+        mais on le réduira à 28x28 en JavaScript pour le modèle */
+      canvas { border: 2px solid #333; cursor: crosshair; background-color: black; }
+      button { margin: 20px; padding: 10px 20px; font-size: 16px; cursor: pointer; }
+      #result { font-size: 24px; font-weight: bold; color: blue; }
+    </style>
+  </head>
+  <body>
+    <h1>Dessine un chiffre (0-9)</h1>
+    
+    <canvas id="canvas" width="280" height="280"></canvas>
+    <br>
+    <button onclick="clearCanvas()">Effacer</button>
+    <button onclick="predict()">Prédire</button>
+
+    <p>Prédiction : <span id="result">?</span></p>
+
+    <script src="app.js"></script>
+  </body>
+</html>

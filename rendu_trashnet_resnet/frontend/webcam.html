@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Eco-Trieur - Démo Live</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        text-align: center;
+        margin-top: 30px;
+        background-color: #f4f4f9;
+      }
+      .container {
+        max-width: 600px;
+        margin: auto;
+        padding: 20px;
+        background: white;
+        border-radius: 10px;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+      }
+      .section {
+        margin: 20px 0;
+        padding: 15px;
+        border: 1px dashed #ccc;
+        border-radius: 5px;
+      }
+      video,
+      img {
+        max-width: 100%;
+        max-height: 300px;
+        margin-top: 10px;
+        border-radius: 5px;
+      }
+      img {
+        display: none;
+      }
+      button {
+        margin: 5px;
+        padding: 10px 20px;
+        font-size: 15px;
+        cursor: pointer;
+        background-color: #007bff;
+        color: white;
+        border: none;
+        border-radius: 5px;
+      }
+      button.success {
+        background-color: #28a745;
+      }
+      button:hover {
+        opacity: 0.9;
+      }
+      #result {
+        margin-top: 20px;
+        font-size: 26px;
+        font-weight: bold;
+        color: #28a745;
+        min-height: 35px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>♻️ Eco-Trieur IA - Démo Live</h1>
+
+      <div class="section">
+        <h3>📷 Option 1 : Utiliser la Webcam</h3>
+        <video id="webcam" autoplay playsinline></video>
+        <br />
+        <button onclick="startWebcam()">Démarrer la Caméra</button>
+        <button id="btn-action" onclick="toggleDetection()"></button>
+        <!-- <button class="success" onclick="captureAndAnalyze()">Prendre une photo & Trier</button> -->
+      </div>
+
+      <div class="section">
+        <h3>📁 Option 2 : Uploader un fichier</h3>
+        <input
+          type="file"
+          id="imageInput"
+          accept="image/png, image/jpeg"
+          onchange="previewImage()"
+        />
+        <br />
+        <img id="preview" src="" alt="Aperçu" />
+        <br />
+        <button class="success" onclick="analyzeUploadedImage()">
+          Trier ce fichier
+        </button>
+      </div>
+
+      <canvas id="captureCanvas" style="display: none"></canvas>
+
+      <div id="result"></div>
+    </div>
+
+    <script>
+      let streamRef = null;
+      let detectionInterval = null; // Variable pour stocker notre boucle temporelle
+      let isDetecting = false; // Sécurité pour éviter d'envoyer 2 requêtes en même temps
+
+      const translations = {
+        cardboard: "Carton 📦",
+        glass: "Verre 🍾",
+        metal: "Métal 🥫",
+        paper: "Papier 📄",
+        plastic: "Plastique 🧴",
+        trash: "Déchet Organique / Divers 🗑️",
+      };
+
+      // --- 1. GESTION DE LA WEBCAM ---
+      async function startWebcam() {
+        try {
+          streamRef = await navigator.mediaDevices.getUserMedia({
+            video: { width: 640, height: 480 },
+          });
+          const videoElement = document.getElementById("webcam");
+          videoElement.srcObject = streamRef;
+
+          // On change le bouton pour proposer l'analyse automatique
+          document.getElementById("btn-action").innerText =
+            "Lancer la détection auto 🚀";
+          document.getElementById("btn-action").onclick = toggleDetection;
+          document.getElementById("btn-action").classList.add("success");
+        } catch (err) {
+          console.error("Erreur webcam :", err);
+          alert("Erreur d'accès à la webcam.");
+        }
+      }
+
+      // --- NOUVEAU : BOUCLE DE DÉTECTION AUTO ---
+      function toggleDetection() {
+        const btn = document.getElementById("btn-action");
+
+        if (detectionInterval) {
+          // Si la détection tourne déjà, on l'arrête
+          clearInterval(detectionInterval);
+          detectionInterval = null;
+          btn.innerText = "Lancer la détection auto 🚀";
+          btn.style.backgroundColor = "#28a745"; // Vert
+          document.getElementById("result").innerText = "Détection en pause ⏸️";
+        } else {
+          // Sinon, on la lance toutes les 1000 millisecondes (1 seconde)
+          btn.innerText = "Arrêter la détection 🛑";
+          btn.style.backgroundColor = "#dc3545"; // Rouge
+
+          detectionInterval = setInterval(() => {
+            captureAndAnalyze();
+          }, 1000); // ⏱️ C'est ici que tu peux régler la vitesse (ex: 500 pour plus rapide)
+        }
+      }
+
+      async function captureAndAnalyze() {
+        // Sécurité : si l'API n'a pas encore répondu à l'image précédente, on passe notre tour
+        if (isDetecting || !streamRef) return;
+        isDetecting = true;
+
+        const video = document.getElementById("webcam");
+        const canvas = document.getElementById("captureCanvas");
+
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        const context = canvas.getContext("2d");
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        canvas.toBlob((blob) => {
+          sendToAPI(blob, true); // true = mode silencieux (pour ne pas clignoter le texte)
+        }, "image/jpeg");
+      }
+
+      // --- 2. GESTION DU FICHIER UPLOADÉ (Inchangé) ---
+      function previewImage() {
+        const file = document.getElementById("imageInput").files[0];
+        const preview = document.getElementById("preview");
+        if (file) {
+          preview.src = URL.createObjectURL(file);
+          preview.style.display = "block";
+          document.getElementById("result").innerText = "";
+        }
+      }
+
+      function analyzeUploadedImage() {
+        const file = document.getElementById("imageInput").files[0];
+        if (!file) return alert("Veuillez d'abord sélectionner un fichier !");
+        sendToAPI(file, false);
+      }
+
+      // --- 3. FONCTION D'ENVOI À L'API ---
+      async function sendToAPI(imageFile, isSilent) {
+        if (!isSilent)
+          document.getElementById("result").innerText = "Analyse... ⏳";
+
+        const formData = new FormData();
+        formData.append("file", imageFile, "capture.jpg");
+
+        try {
+          const response = await fetch("http://127.0.0.1:8000/predict", {
+            method: "POST",
+            body: formData,
+          });
+
+          const data = await response.json();
+          if (data.class) {
+            document.getElementById("result").innerText =
+              "Résultat : " + translations[data.class];
+          }
+        } catch (error) {
+          console.error("Erreur API:", error);
+          if (!isSilent)
+            document.getElementById("result").innerText =
+              "Serveur injoignable.";
+        } finally {
+          isDetecting = false; // On libère le verrou, prêt pour la prochaine image !
+        }
+      }
+    </script>
+  </body>
+</html>

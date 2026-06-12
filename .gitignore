@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+
+.DS_Store
+
+runs/
+checkpoints/
+data/
+
+generated_digits/
+real_mnist_samples/
+
+*.pt
+*.pth
